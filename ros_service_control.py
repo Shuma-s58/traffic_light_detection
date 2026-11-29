@@ -6,7 +6,7 @@ import time
 
 def add_arguments(parser):
     parser.add_argument('--ros-services', action='store_true', help='ROSサービスで認識を開始・停止')
-    parser.add_argument('--control-service', default='/mission/control_traffic_light')
+    parser.add_argument('--control-service', default='/mission/control_B')
     parser.add_argument('--go-service', help='青確認後に一度呼ぶTriggerサービス（接続先の確認が必要）')
     parser.add_argument('--service-go-class', help='青信号の完全一致クラス名')
     parser.add_argument('--service-go-confidence', type=float, default=0.8)

@@ -14,7 +14,7 @@ def setup(context):
     return [
         ExecuteProcess(cmd=[python, os.path.join(directory, 'traffic_light_realtime_detect.py'),
             '--device', arg('device'), '--display', arg('display'), '--ros-services',
-            '--control-service', '/mission/control_traffic_light',
+            '--control-service', arg('control_service'),
             '--go-service', '/waypoint_sender_node/next_wp',
             '--service-go-class', arg('go_class'), '--service-go-confidence', arg('confidence'),
             '--service-go-frames', arg('confirm_frames')], output='screen'),
@@ -27,6 +27,7 @@ def setup(context):
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('detector_dir', default_value=str(Path(__file__).resolve().parents[1])),
+        DeclareLaunchArgument('control_service', default_value='/mission/control_B'),
         DeclareLaunchArgument('device', default_value='cuda'),
         DeclareLaunchArgument('display', default_value='window'),
         DeclareLaunchArgument('camera', default_value='2'),
