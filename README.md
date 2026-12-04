@@ -12,9 +12,10 @@
 | `traffic_light_realtime_detect.py` | GPU／CPUで推論し、検出結果を表示 |
 | `traffic_light_cpu.py` | CPU専用の推論・表示 |
 | `ros_service_control.py` | 開始・停止の受信、青の連続確認、進行要求の送信 |
-| `launch/traffic_signal.launch.py` | 認識とカメラ送信の2プロセスを起動 |
+| `managed_camera.py` | サービスの開始・停止に合わせてカメラを接続・切断 |
+| `launch/traffic_signal.launch.py` | カメラ制御を含む認識プロセスを起動 |
 
-**走行前にlaunchを手動で起動し、認識開始のタイミングをWaypointから制御します。**
+**走行前にlaunchを手動で起動し、認識とカメラ接続のタイミングをWaypointから制御します。**
 到着時にプロセスを生成する方式ではありません。Nav2とWaypoint送信ノードは別途起動します。
 `waypoint_tools` のC++・launchに信号専用の処理は追加せず、YAMLでサービスと開始地点を指定します。
 
@@ -71,7 +72,7 @@ waypoints:
 信号待ち点を最後のWaypointにすると走行終了になるため、その後に次の地点を置きます。
 `on_arrival_action: stop` は認識停止の依頼であり、ロボットの停止指定とは別です。
 
-### ターミナル①：認識とカメラを待機起動
+### ターミナル①：認識を待機起動
 
 Nav2は通常の方法で起動しておきます。
 
@@ -82,10 +83,11 @@ cd ~/ros2_ws/src/traffic_light_detection
 ros2 launch ./launch/traffic_signal.launch.py \
   device:=cuda \
   display:=window \
-  camera:=2
+  camera:=2 \
+  control_service:=/mission/control_traffic_light
 ```
 
-CPUは `device:=cpu`。このlaunchがカメラ送信も起動するため、別途送信プログラムを起動する必要はありません。
+CPUは `device:=cpu`。このlaunchの起動時点ではカメラに接続しません。開始サービスを受けるとカメラを開き、停止サービスまたは青判定後の進行要求で切断します。別途送信プログラムを起動する必要はありません。
 初期化完了後、次の表示を確認してください。
 
 ```text
@@ -93,8 +95,7 @@ CPUは `device:=cpu`。このlaunchがカメラ送信も起動するため、別
 画像受付: http://127.0.0.1:8765/infer
 ```
 
-カメラ送信側に「Waypointからの認識開始サービス待ち」と出るのは正常です。
-開始サービスを受けるまで、検出結果の映像は更新されません。
+開始サービスを受けるまで、カメラは開かれず、検出結果の映像も更新されません。
 
 ### ターミナル②：Waypoint送信を起動
 
@@ -139,7 +140,7 @@ ros2 launch ./launch/traffic_signal.launch.py \
 `confidence` は赤の判定にも使います。対象クラスは `go_class:=Trafficlight_blue` で変更できます。
 画像全体を判定し、同じ信号の追跡や車線・対象信号の選別は行っていません。
 
-進行要求を送った後は認識を停止し、次の開始要求を待ちます。
+進行要求を送る直前に認識を停止してカメラを切断し、次の開始要求を待ちます。
 応答成功時は `GO ACCEPTED`、拒否時は `GO REJECTED` と表示します。
 5秒以上応答がなければ応答不明として自動再送しません。応答待ちの再開始も拒否します。
 `SetBool(false)` で進行中の1フレーム処理自体は中断しませんが、その結果から進行要求は出しません。
@@ -185,12 +186,11 @@ ROS_DOMAIN_ID=179 ROS_LOCALHOST_ONLY=1 python3 tests/test_service_control.py
 | 表示 | 意味・確認すること |
 |---|---|
 | 推論ライブラリを読み込んでいます | 初期化中。読み込み完了とモデル初期化を待つ |
-| 認識サーバーへの接続待ち | まだ画像受付に接続できていない。認識側のログを確認 |
-| Waypointからの認識開始サービス待ち | 接続済み、認識停止中。到着時の開始要求を待っている |
-| 画像送信・推論中 | 画像を送信し、推論処理が成功している |
-| HTTP応答エラー | 認識側の例外や状態を確認 |
+| 待機: /mission/control_B | 到着時の開始要求を待っている。サービス名はlaunch引数に依存 |
+| カメラ 2 に接続しました | 開始要求を受け、カメラを開いた |
+| カメラ 2 を切断しました | 停止要求または青判定後にカメラを閉じた |
+| 画像送信失敗 | 認識側の例外や状態を確認 |
 
-カメラ送信側の同じ状態のログは5秒ごとに表示します。
 SAM・YoloWorldなどの未使用モデルに関する警告だけでは、信号認識の失敗とは判断できません。
 `CUDAExecutionProvider`、試し推論、その後のサービス待機表示まで進んだかを確認してください。
 

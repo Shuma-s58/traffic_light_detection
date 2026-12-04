@@ -1,6 +1,7 @@
 """SetBool activation and one-shot Trigger go notification for waypoint tasks."""
 import threading
 import time
+import math
 
 
 
@@ -11,6 +12,8 @@ def add_arguments(parser):
     parser.add_argument('--service-go-class', help='青信号の完全一致クラス名')
     parser.add_argument('--service-go-confidence', type=float, default=0.8)
     parser.add_argument('--service-go-frames', type=int, default=3)
+    parser.add_argument('--camera', type=int, default=2, help='サービス開始時に接続するUSBカメラ番号')
+    parser.add_argument('--interval', type=float, default=0.1, help='画像送信間隔・秒')
 
 
 def validate_arguments(parser, args):
@@ -24,10 +27,12 @@ def validate_arguments(parser, args):
         parser.error('信頼度は0〜1、連続確認数は1以上にしてください')
     if args.control_service == args.go_service:
         parser.error('開始停止とゴーサインは別のサービス名にしてください')
+    if not math.isfinite(args.interval) or args.interval <= 0:
+        parser.error('--interval は正の有限値を指定してください')
 
 
 class ServiceControl:
-    def __init__(self, args):
+    def __init__(self, args, camera=None):
         import rclpy
         from rclpy.context import Context
         from rclpy.executors import SingleThreadedExecutor
@@ -48,6 +53,7 @@ class ServiceControl:
         self.go_class = args.service_go_class
         self.confidence = args.service_go_confidence
         self.frames = args.service_go_frames
+        self.camera = camera
         self.client = self.node.create_client(Trigger, args.go_service)
         self.service = self.node.create_service(SetBool, args.control_service, self.control)
         self.timer = self.node.create_timer(0.05, self.tick)
@@ -68,11 +74,26 @@ class ServiceControl:
                 response.success = True
                 response.message = '認識中（重複開始）'
                 return response
+            if request.data:
+                try:
+                    if self.camera is not None:
+                        self.camera.start()
+                except RuntimeError as error:
+                    response.success = False
+                    response.message = str(error)
+                    return response
             self.generation += 1
             self.active = bool(request.data)
             self.streak = 0
             self.last_frame = 0.0
             self.status = 'DETECTING' if self.active else 'STOPPED'
+            if not request.data and self.camera is not None:
+                try:
+                    self.camera.stop()
+                except RuntimeError as error:
+                    response.success = False
+                    response.message = str(error)
+                    return response
             response.success = True
             response.message = '認識開始' if self.active else '認識停止（送信済み要求は取り消せません）'
         return response
@@ -128,6 +149,11 @@ class ServiceControl:
             self.active = False
             self.generation += 1
             self.streak = 0
+            if self.camera is not None:
+                try:
+                    self.camera.stop()
+                except RuntimeError as error:
+                    self.node.get_logger().error(str(error))
             try:
                 self.pending = self.client.call_async(self.trigger_type.Request())
                 self.sent_at = time.monotonic()
@@ -144,6 +170,11 @@ class ServiceControl:
         with self.lock:
             self.active = False
             self.generation += 1
+            if self.camera is not None:
+                try:
+                    self.camera.stop()
+                except RuntimeError as error:
+                    self.node.get_logger().error(str(error))
         self.executor.shutdown()
         self.thread.join(timeout=2)
         self.node.destroy_node()

@@ -1,4 +1,4 @@
-"""Start only traffic detection and camera transmission; navigation runs separately."""
+"""Start traffic detection; camera connection follows waypoint services."""
 import os
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, OpaqueFunction
@@ -17,9 +17,8 @@ def setup(context):
             '--control-service', arg('control_service'),
             '--go-service', '/waypoint_sender_node/next_wp',
             '--service-go-class', arg('go_class'), '--service-go-confidence', arg('confidence'),
-            '--service-go-frames', arg('confirm_frames')], output='screen'),
-        ExecuteProcess(cmd=[python, os.path.join(directory, 'camera_image_sender.py'),
-            '--camera', arg('camera'), '--interval', arg('interval')], output='screen'),
+            '--service-go-frames', arg('confirm_frames'), '--camera', arg('camera'),
+            '--interval', arg('interval')], output='screen'),
 
     ]
 

@@ -291,8 +291,9 @@ model = load_detection_model()
 print("試し推論でCPUの準備をしています。", flush=True)
 model.infer(np.zeros((640, 640, 3), dtype=np.uint8))
 if args.ros_services:
+  from managed_camera import ManagedCamera
   from ros_service_control import ServiceControl
-  service_control = ServiceControl(args)
+  service_control = ServiceControl(args, ManagedCamera(args.camera, args.interval))
 preview_server = start_preview_server()
 
 

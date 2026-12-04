@@ -375,8 +375,9 @@ if args.ros_go:
       ack_topic=args.ack_topic,
   )
 if args.ros_services:
+  from managed_camera import ManagedCamera
   from ros_service_control import ServiceControl
-  service_control = ServiceControl(args)
+  service_control = ServiceControl(args, ManagedCamera(args.camera, args.interval))
 preview_server = start_preview_server()
 
 
